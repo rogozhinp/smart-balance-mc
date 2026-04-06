@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: client-data-service
+  namespace: smart-balance
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: client-data-service
+  template:
+    metadata:
+      labels:
+        app: client-data-service
+    spec:
+      containers:
+        - name: client-data-service
+          imagePullPolicy: Never
+          image: smart-balance/client-data-service:latest
+          ports:
+            - containerPort: 8081
+          env:
+            - name: OTEL_SERVICE_NAME
+              value: client-data-service
+          envFrom:
+            - configMapRef:
+                name: smart-balance-config
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: client-data-service
+  namespace: smart-balance
+spec:
+  selector:
+    app: client-data-service
+  ports:
+    - port: 8081
+      targetPort: 8081

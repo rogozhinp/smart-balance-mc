@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analytics-ui
+  namespace: smart-balance
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: analytics-ui
+  template:
+    metadata:
+      labels:
+        app: analytics-ui
+    spec:
+      containers:
+        - name: analytics-ui
+          imagePullPolicy: Never
+          image: smart-balance/analytics-ui:latest
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: analytics-ui
+  namespace: smart-balance
+spec:
+  selector:
+    app: analytics-ui
+  ports:
+    - port: 80
+      targetPort: 80

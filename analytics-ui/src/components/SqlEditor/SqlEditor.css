@@ -1,0 +1,58 @@
+.sql-editor-panel {
+  margin: 1rem 0;
+}
+
+.sql-editor-panel h3 {
+  margin-bottom: 0.5rem;
+}
+
+.editor-wrapper {
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.editor-wrapper .cm-editor {
+  min-height: 120px;
+  max-height: 300px;
+}
+
+.editor-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.btn-run {
+  padding: 0.4rem 1rem;
+  background: #28a745;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.btn-run:disabled {
+  background: #999;
+  cursor: not-allowed;
+}
+
+.btn-compare {
+  padding: 0.4rem 1rem;
+  background: #6f42c1;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.compare-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.compare-side h4 {
+  margin-bottom: 0.25rem;
+}

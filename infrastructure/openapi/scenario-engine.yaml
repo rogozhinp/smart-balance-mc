@@ -1,0 +1,412 @@
+openapi: 3.0.3
+info:
+  title: Scenario Engine API
+  version: 1.0.0
+  description: Scenario engine built with Java 21, Spring JDBC, MySQL + MongoDB, Kafka consumer/producer, multithreading.
+
+servers:
+  - url: http://localhost:8082
+
+security:
+  - bearerAuth: []
+
+paths:
+  /scenarios/{clientId}:
+    get:
+      summary: Get calculated scenarios for a client
+      description: Returns pre-calculated scenarios from MongoDB.
+      operationId: getScenarios
+      tags:
+        - scenarios
+      parameters:
+        - $ref: "#/components/parameters/ClientIdParam"
+      responses:
+        "200":
+          description: Calculated scenarios
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScenarioResult"
+        "404":
+          description: No scenarios found for client
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /scenarios/{clientId}/calculate:
+    post:
+      summary: Trigger manual recalculation
+      description: Triggers an asynchronous recalculation of scenarios for the given client.
+      operationId: triggerCalculation
+      tags:
+        - scenarios
+      parameters:
+        - $ref: "#/components/parameters/ClientIdParam"
+      responses:
+        "202":
+          description: Calculation triggered
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  calculationId:
+                    type: string
+                    format: uuid
+                  message:
+                    type: string
+
+  /templates:
+    get:
+      summary: List all scenario templates
+      description: Returns all scenario templates from MySQL.
+      operationId: listTemplates
+      tags:
+        - templates
+      responses:
+        "200":
+          description: List of scenario templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ScenarioTemplate"
+    post:
+      summary: Create a scenario template
+      description: Creates a new scenario template. Requires ADMIN role.
+      operationId: createTemplate
+      tags:
+        - templates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScenarioTemplateRequest"
+      responses:
+        "201":
+          description: Template created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScenarioTemplate"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /templates/{templateId}:
+    put:
+      summary: Update a scenario template
+      operationId: updateTemplate
+      tags:
+        - templates
+      parameters:
+        - $ref: "#/components/parameters/TemplateIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScenarioTemplateRequest"
+      responses:
+        "200":
+          description: Template updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScenarioTemplate"
+        "404":
+          description: Template not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /templates/{templateId}/weights:
+    get:
+      summary: Get scoring weights for a template
+      operationId: getWeights
+      tags:
+        - templates
+      parameters:
+        - $ref: "#/components/parameters/TemplateIdParam"
+      responses:
+        "200":
+          description: List of scoring weights
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ScoringWeight"
+    put:
+      summary: Update scoring weights for a template
+      operationId: updateWeights
+      tags:
+        - templates
+      parameters:
+        - $ref: "#/components/parameters/TemplateIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: "#/components/schemas/ScoringWeightRequest"
+      responses:
+        "200":
+          description: Scoring weights updated
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ScoringWeight"
+
+  /configs:
+    get:
+      summary: List calculation configs
+      operationId: listConfigs
+      tags:
+        - configs
+      responses:
+        "200":
+          description: List of calculation configs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CalculationConfig"
+
+  /configs/{configId}:
+    put:
+      summary: Update a calculation config
+      operationId: updateConfig
+      tags:
+        - configs
+      parameters:
+        - name: configId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - paramValue
+              properties:
+                paramValue:
+                  type: string
+      responses:
+        "200":
+          description: Config updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalculationConfig"
+        "404":
+          description: Config not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    ClientIdParam:
+      name: clientId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    TemplateIdParam:
+      name: templateId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+
+  schemas:
+    Error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+
+    ScenarioResult:
+      type: object
+      properties:
+        clientId:
+          type: integer
+          format: int64
+        calculatedAt:
+          type: string
+          format: date-time
+        scenarios:
+          type: array
+          items:
+            $ref: "#/components/schemas/Scenario"
+
+    Scenario:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+            - DEPOSIT_OPT
+            - CREDIT_REPAY
+            - CASHBACK
+            - INVESTMENT
+        description:
+          type: string
+        projectedGain:
+          type: number
+        riskLevel:
+          type: string
+          enum:
+            - LOW
+            - MEDIUM
+            - HIGH
+        timeframe:
+          type: string
+          enum:
+            - 3_MONTHS
+            - 6_MONTHS
+            - 12_MONTHS
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScenarioStep"
+
+    ScenarioStep:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+            - TRANSFER
+            - REPAY
+            - INVEST
+            - OPTIMIZE
+        fromAccount:
+          type: string
+        toAccount:
+          type: string
+        amount:
+          type: number
+
+    ScenarioTemplate:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        type:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        enabled:
+          type: boolean
+        minBalance:
+          type: number
+        riskLevel:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    ScenarioTemplateRequest:
+      type: object
+      required:
+        - type
+        - name
+      properties:
+        type:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        enabled:
+          type: boolean
+        minBalance:
+          type: number
+        riskLevel:
+          type: string
+
+    ScoringWeight:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        templateId:
+          type: integer
+          format: int64
+        factor:
+          type: string
+          enum:
+            - PROJECTED_GAIN
+            - RISK_LEVEL
+            - TIMEFRAME
+        weight:
+          type: number
+
+    ScoringWeightRequest:
+      type: object
+      required:
+        - factor
+        - weight
+      properties:
+        factor:
+          type: string
+          enum:
+            - PROJECTED_GAIN
+            - RISK_LEVEL
+            - TIMEFRAME
+        weight:
+          type: number
+
+    CalculationConfig:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        templateId:
+          type: integer
+          format: int64
+        paramName:
+          type: string
+        paramValue:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time

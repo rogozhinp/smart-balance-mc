@@ -1,0 +1,123 @@
+openapi: 3.0.3
+info:
+  title: Auth Service API
+  version: 1.0.0
+  description: Authentication service based on Spring WebFlux + Spring Security + Keycloak OAuth2 Resource Server
+
+servers:
+  - url: http://localhost:8080
+
+security:
+  - bearerAuth: []
+
+paths:
+  /auth/userinfo:
+    get:
+      summary: Get authenticated user profile
+      description: Returns the authenticated user profile extracted from the JWT token.
+      operationId: getUserInfo
+      tags:
+        - auth
+      responses:
+        "200":
+          description: Authenticated user profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserInfo"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /auth/validate:
+    post:
+      summary: Validate a JWT token
+      description: Validates the provided JWT token and returns its claims.
+      operationId: validateToken
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - token
+              properties:
+                token:
+                  type: string
+      responses:
+        "200":
+          description: Token validation result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenValidation"
+        "400":
+          description: Token is malformed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+
+    UserInfo:
+      type: object
+      required:
+        - sub
+        - email
+        - name
+        - roles
+      properties:
+        sub:
+          type: string
+        email:
+          type: string
+        name:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+
+    TokenValidation:
+      type: object
+      required:
+        - valid
+        - sub
+        - roles
+        - expiresAt
+      properties:
+        valid:
+          type: boolean
+        sub:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time

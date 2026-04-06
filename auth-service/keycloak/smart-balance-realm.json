@@ -1,0 +1,52 @@
+{
+  "realm": "smart-balance",
+  "enabled": true,
+  "roles": {
+    "realm": [
+      { "name": "CLIENT", "description": "Bank client role" },
+      { "name": "ANALYST", "description": "Data analyst role" },
+      { "name": "ADMIN", "description": "Administrator role" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "sb-gateway",
+      "enabled": true,
+      "publicClient": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": ["http://localhost:*"],
+      "webOrigins": ["*"]
+    },
+    {
+      "clientId": "sb-internal",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "sb-internal-secret",
+      "serviceAccountsEnabled": true,
+      "directAccessGrantsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "test-client",
+      "enabled": true,
+      "email": "client@smartbalance.com",
+      "credentials": [{ "type": "password", "value": "test", "temporary": false }],
+      "realmRoles": ["CLIENT"]
+    },
+    {
+      "username": "test-analyst",
+      "enabled": true,
+      "email": "analyst@smartbalance.com",
+      "credentials": [{ "type": "password", "value": "test", "temporary": false }],
+      "realmRoles": ["ANALYST"]
+    },
+    {
+      "username": "test-admin",
+      "enabled": true,
+      "email": "admin@smartbalance.com",
+      "credentials": [{ "type": "password", "value": "test", "temporary": false }],
+      "realmRoles": ["ADMIN"]
+    }
+  ]
+}

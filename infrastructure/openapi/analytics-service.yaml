@@ -1,0 +1,480 @@
+openapi: 3.0.3
+info:
+  title: Analytics Service API
+  version: 1.0.0
+  description: >
+    Analytics service (Java 21, Spring JDBC, PostgreSQL read-only, heavy SQL analytics).
+    Provides 8 report endpoints with SQL query transparency, EXPLAIN output,
+    and alternative query approaches.
+
+servers:
+  - url: http://localhost:8085
+
+security:
+  - bearerAuth: []
+
+paths:
+  /reports/branch-summary:
+    get:
+      summary: Summary by branch (multi-JOIN + GROUP BY + HAVING)
+      operationId: getBranchSummary
+      tags:
+        - reports
+      parameters:
+        - name: minClients
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Branch summary report
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ReportResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/BranchSummary"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reports/top-clients:
+    get:
+      summary: Top-N clients by turnover (ROW_NUMBER)
+      operationId: getTopClients
+      tags:
+        - reports
+      parameters:
+        - name: branchId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 10
+      responses:
+        "200":
+          description: Top clients report
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ReportResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/TopClient"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reports/monthly-cohorts:
+    get:
+      summary: Cohort retention analysis (CTE + LAG)
+      operationId: getMonthlyCohorts
+      tags:
+        - reports
+      parameters:
+        - name: months
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 12
+      responses:
+        "200":
+          description: Monthly cohorts report
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ReportResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/CohortRow"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reports/inactive-clients:
+    get:
+      summary: Clients with no transactions for N days (NOT EXISTS)
+      operationId: getInactiveClients
+      tags:
+        - reports
+      parameters:
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 90
+      responses:
+        "200":
+          description: Inactive clients report
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ReportResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/InactiveClient"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reports/account-turnover:
+    get:
+      summary: Turnover by account (SUM FILTER + CASE)
+      operationId: getAccountTurnover
+      tags:
+        - reports
+      parameters:
+        - name: month
+          in: query
+          required: true
+          description: Month in YYYY-MM format
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}$'
+      responses:
+        "200":
+          description: Account turnover report
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ReportResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/AccountTurnover"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reports/transaction-trends:
+    get:
+      summary: Sliding average for transactions (SUM OVER, AVG OVER)
+      operationId: getTransactionTrends
+      tags:
+        - reports
+      parameters:
+        - name: accountId
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: windowDays
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 30
+      responses:
+        "200":
+          description: Transaction trends report
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ReportResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/TransactionTrend"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reports/suspicious-transactions:
+    get:
+      summary: Anomaly detection (STDDEV, COUNT OVER)
+      operationId: getSuspiciousTransactions
+      tags:
+        - reports
+      parameters:
+        - name: stddevThreshold
+          in: query
+          required: false
+          schema:
+            type: number
+            default: 3.0
+      responses:
+        "200":
+          description: Suspicious transactions report
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ReportResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SuspiciousTransaction"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reports/balance-history:
+    get:
+      summary: Month-end balances (generate_series + running SUM)
+      operationId: getBalanceHistory
+      tags:
+        - reports
+      parameters:
+        - name: accountId
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: year
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Balance history report
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ReportResponse"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/BalancePoint"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+
+    PageResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items: {}
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+
+    Alternative:
+      type: object
+      properties:
+        name:
+          type: string
+        query:
+          type: string
+        description:
+          type: string
+
+    ReportResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: {}
+        query:
+          type: string
+        explain:
+          type: string
+        executionTimeMs:
+          type: integer
+        alternatives:
+          type: array
+          items:
+            $ref: "#/components/schemas/Alternative"
+
+    BranchSummary:
+      type: object
+      properties:
+        branchId:
+          type: integer
+          format: int64
+        clientCount:
+          type: integer
+        totalBalance:
+          type: number
+        avgBalance:
+          type: number
+        transactionCount:
+          type: integer
+
+    TopClient:
+      type: object
+      properties:
+        rank:
+          type: integer
+        clientId:
+          type: integer
+          format: int64
+        username:
+          type: string
+        totalTurnover:
+          type: number
+        accountCount:
+          type: integer
+
+    CohortRow:
+      type: object
+      properties:
+        cohortMonth:
+          type: string
+        totalClients:
+          type: integer
+        retained:
+          type: integer
+        retentionRate:
+          type: number
+
+    InactiveClient:
+      type: object
+      properties:
+        clientId:
+          type: integer
+          format: int64
+        username:
+          type: string
+        lastTransactionDate:
+          type: string
+          format: date
+        daysSinceLastTransaction:
+          type: integer
+
+    AccountTurnover:
+      type: object
+      properties:
+        accountId:
+          type: integer
+          format: int64
+        clientId:
+          type: integer
+          format: int64
+        accountType:
+          type: string
+        totalIncome:
+          type: number
+        totalExpense:
+          type: number
+        netFlow:
+          type: number
+
+    TransactionTrend:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        dailyTotal:
+          type: number
+        movingAvg:
+          type: number
+        cumulativeTotal:
+          type: number
+
+    SuspiciousTransaction:
+      type: object
+      properties:
+        transactionId:
+          type: integer
+          format: int64
+        clientId:
+          type: integer
+          format: int64
+        amount:
+          type: number
+        avgAmount:
+          type: number
+        stddev:
+          type: number
+        deviationFactor:
+          type: number
+
+    BalancePoint:
+      type: object
+      properties:
+        month:
+          type: string
+        endBalance:
+          type: number
+        monthlyIncome:
+          type: number
+        monthlyExpense:
+          type: number

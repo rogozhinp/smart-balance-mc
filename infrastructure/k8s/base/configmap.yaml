@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: smart-balance-config
+  namespace: smart-balance
+data:
+  KAFKA_BOOTSTRAP_SERVERS: "host.docker.internal:9093"
+  REDIS_HOST: "host.docker.internal"
+  REDIS_PORT: "6379"
+  POSTGRES_URL: "jdbc:postgresql://host.docker.internal:5432/smart_balance"
+  POSTGRES_USER: "postgres"
+  MYSQL_URL: "jdbc:mysql://host.docker.internal:3306/scenario_engine"
+  MYSQL_USER: "root"
+  MONGODB_URI: "mongodb://host.docker.internal:27017/smart_balance"
+  RABBITMQ_HOST: "host.docker.internal"
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_URI: "amqp://guest:guest@host.docker.internal:5672/"
+  KEYCLOAK_URL: "http://host.docker.internal:8180"
+  KEYCLOAK_REALM: "smart-balance"
+  KEYCLOAK_TOKEN_URL: "http://host.docker.internal:8180/realms/smart-balance/protocol/openid-connect/token"
+  KEYCLOAK_ISSUER_URI: "http://host.docker.internal:8180/realms/smart-balance"
+  KEYCLOAK_JWK_SET_URI: "http://host.docker.internal:8180/realms/smart-balance/protocol/openid-connect/certs"
+  JAEGER_ENDPOINT: "host.docker.internal:4317"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://host.docker.internal:4317"
+  OTEL_EXPORTER_OTLP_PROTOCOL: "grpc"
+  OTEL_TRACES_EXPORTER: "otlp"
+  OTEL_METRICS_EXPORTER: "none"
+  OTEL_LOGS_EXPORTER: "none"
+  AUTH_SERVICE_URL: "http://auth-service:8080"
+  CLIENT_DATA_SERVICE_URL: "http://client-data-service:8081"
+  SCENARIO_ENGINE_URL: "http://scenario-engine:8082"
+  AI_AGENT_SERVICE_URL: "http://ai-agent-service:8083"
+  NOTIFICATION_SERVICE_URL: "http://notification-service:8084"

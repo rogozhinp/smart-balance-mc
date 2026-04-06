@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    driver-class-name: org.postgresql.Driver
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://mock-keycloak/realms/smart-balance
+          jwk-set-uri: https://mock-keycloak/realms/smart-balance/protocol/openid-connect/certs

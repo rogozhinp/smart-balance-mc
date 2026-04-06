@@ -1,0 +1,43 @@
+server:
+  port: 8082
+
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/smart-balance/protocol/openid-connect/certs}
+  datasource:
+    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/scenario_engine}
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/smart_balance}
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    consumer:
+      group-id: scenario-engine
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "*"
+        spring.json.value.default.type: com.smartbalance.scenario.model.ClientDataEvent
+        spring.json.use.type.headers: false
+
+app:
+  client-data-service:
+    base-url: ${CLIENT_DATA_SERVICE_URL:http://localhost:8081}
+  keycloak:
+    token-url: ${KEYCLOAK_TOKEN_URL:}
+    client-id: sb-internal
+    client-secret: sb-internal-secret
+  executor:
+    type: ${EXECUTOR_TYPE:virtual}

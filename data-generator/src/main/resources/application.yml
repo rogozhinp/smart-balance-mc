@@ -1,0 +1,14 @@
+spring:
+  main:
+    web-application-type: none
+
+datagen:
+  base-url: ${BASE_URL:http://localhost:8081}
+  clients: ${CLIENTS:1000}
+  months: ${MONTHS:6}
+  branches: 50
+  batch-size: 100
+  parallelism: 20
+  token-url: ${TOKEN_URL:http://localhost:8180/realms/smart-balance/protocol/openid-connect/token}
+  client-id: ${CLIENT_ID:sb-internal}
+  client-secret: ${CLIENT_SECRET:sb-internal-secret}

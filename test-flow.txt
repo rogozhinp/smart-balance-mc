@@ -1,0 +1,477 @@
+================================================================================
+Smart Balance — Local Test Flow (kind + Istio + Jaeger)
+================================================================================
+
+Этот документ описывает пошаговый запуск всей системы локально: от инфраструктуры
+до проверки распределённых трейсов в Jaeger.
+
+Предварительные требования:
+- macOS с Homebrew
+- Docker Desktop запущен
+- Установлены: kind, kubectl, istioctl, gradle, go, node/npm
+
+================================================================================
+ШАГ 1. Запуск инфраструктурных сервисов (Docker Compose)
+================================================================================
+
+  docker compose up -d
+
+Что запускается:
+  - Zookeeper (порт 2181) — координация для Kafka
+  - Kafka (порт 9092) — брокер сообщений для асинхронного потока данных
+    (client.data.updated → scenarios.calculated → offer.created)
+  - Keycloak (порт 8180) — OAuth2/OIDC провайдер, выдаёт JWT токены
+    Админ-панель: http://localhost:8180   (admin / admin)
+  - Jaeger (порт 16686) — сбор и визуализация распределённых трейсов
+    UI: http://localhost:16686
+    OTLP gRPC: порт 4317, OTLP HTTP: порт 4318
+  - Elasticsearch (порт 9200) — хранилище для централизованных логов
+  - Kibana (порт 5601) — UI для просмотра логов из Elasticsearch
+  - Filebeat — собирает логи из контейнеров и отправляет в Elasticsearch
+
+Проверка:
+  docker compose ps        # все сервисы должны быть в состоянии running
+  curl -s localhost:9200   # Elasticsearch должен вернуть JSON с версией
+  curl -s localhost:16686  # Jaeger UI должен быть доступен
+
+================================================================================
+ШАГ 2. Запуск локальных баз данных (Homebrew)
+================================================================================
+
+  brew services start postgresql@16
+  brew services start mysql
+  brew services start mongodb-community
+  brew services start redis
+  brew services start rabbitmq
+
+Зачем каждая БД:
+  - PostgreSQL (порт 5432) — основная БД для client-data-service и analytics-service
+    Хранит клиентов, счета, транзакции. Analytics-service делает тяжёлые SQL запросы
+  - MySQL (порт 3306) — БД для scenario-engine
+    Хранит шаблоны сценариев (scenario_engine.scenario_templates)
+  - MongoDB (порт 27017) — документная БД
+    scenario-engine сохраняет результаты расчётов
+    ai-agent-service хранит оферы
+    notification-svc хранит историю уведомлений
+  - Redis (порт 6379) — кэш для client-data-service
+    Кэширует профили клиентов для быстрого доступа
+  - RabbitMQ (порт 5672, UI 15672) — fan-out для notification-svc
+    Один оффер → три очереди (email.queue, push.queue, sms.queue)
+
+Создание баз (если первый запуск):
+  createdb smart_balance
+  mysql -u root -e "CREATE DATABASE IF NOT EXISTS scenario_engine"
+
+Проверка:
+  psql -d smart_balance -c "SELECT 1"
+  mysql -u root -e "SELECT 1" scenario_engine
+  mongosh --eval "db.runCommand({ping:1})"
+  redis-cli ping                      # должен вернуть PONG
+  curl -s -u guest:guest localhost:15672/api/overview | head -1
+
+================================================================================
+ШАГ 3. Импорт Keycloak realm (если первый запуск)
+================================================================================
+
+  Realm-файл: auth-service/keycloak/smart-balance-realm.json
+
+  Импорт через Admin Console:
+  1. Открыть http://localhost:8180 → admin / admin
+  2. Realm dropdown → Create Realm → Browse → выбрать smart-balance-realm.json
+  3. Create
+
+  Что создаётся:
+  - Realm "smart-balance"
+  - Роли: CLIENT, ANALYST, ADMIN
+  - Тестовые пользователи:
+      test-client  / test  (роль CLIENT)
+      test-analyst / test  (роль ANALYST)
+      test-admin   / test  (роль ADMIN)
+  - OAuth2 клиенты:
+      sb-gateway   — публичный (для фронтенда)
+      sb-internal  — конфиденциальный (service-to-service), секрет: sb-internal-secret
+
+================================================================================
+ШАГ 4. Создание kind-кластера и установка Istio
+================================================================================
+
+  # Создание кластера (1 control-plane + 2 worker ноды)
+  kind create cluster --config infrastructure/kind/kind-config.yaml
+
+  Конфигурация kind:
+  - extraPortMappings: порты 80/443 пробрасываются на хост
+  - 3 ноды обеспечивают реалистичное распределение подов
+
+  # Установка Istio (demo profile включает все компоненты)
+  istioctl install --set profile=demo -y
+
+  # Создание namespace и включение sidecar-инъекции
+  kubectl create namespace smart-balance || true
+  kubectl label namespace smart-balance istio-injection=enabled --overwrite
+
+  Что делает Istio:
+  - Автоматически добавляет Envoy sidecar-прокси к каждому поду
+  - Обеспечивает mTLS между сервисами (шифрование трафика)
+  - Gateway маршрутизирует входящий HTTP трафик по URL-префиксам
+  - Собирает метрики и трейсы для Jaeger
+
+Проверка:
+  kubectl get pods -n istio-system     # istiod, ingress/egress gateway должны быть Running
+  istioctl verify-install              # должен вернуть ✔ Istio is installed
+
+================================================================================
+ШАГ 5. Сборка Docker-образов и загрузка в kind
+================================================================================
+
+  # ---- Java/Kotlin сервисы ----
+  for svc in auth-service client-data-service scenario-engine analytics-service data-generator; do
+    echo "Building $svc..."
+    (cd $svc && gradle clean build -x test)
+    docker build -t smart-balance/$svc:latest $svc/
+  done
+
+  # ---- Go сервисы ----
+  docker build -t smart-balance/ai-agent-service:latest ai-agent-service/
+  docker build -t smart-balance/notification-svc:latest notification-svc/
+
+  # api-gateway использует repo root как контекст (для копирования OpenAPI спецификаций)
+  docker build -t smart-balance/api-gateway:latest -f api-gateway/Dockerfile .
+
+  # ---- React UI ----
+  (cd analytics-ui && npm ci && npm run build)
+  docker build -t smart-balance/analytics-ui:latest analytics-ui/
+
+  # ---- Загрузка образов в kind ----
+  # kind не имеет доступа к локальному Docker registry,
+  # поэтому образы нужно явно загрузить в кластер
+  for img in auth-service client-data-service scenario-engine analytics-service \
+             ai-agent-service notification-svc api-gateway analytics-ui; do
+    kind load docker-image smart-balance/$img:latest --name smart-balance
+  done
+
+Проверка:
+  docker exec smart-balance-worker crictl images | grep smart-balance
+  # Должны быть видны все 8 образов
+
+================================================================================
+ШАГ 6. Деплой в Kubernetes
+================================================================================
+
+  # Применить все ресурсы (namespace, configmap, deployments, services)
+  kubectl apply -k infrastructure/k8s/overlays/dev/
+
+  # Применить Istio routing
+  kubectl apply -f infrastructure/istio/gateway.yaml
+  kubectl apply -f infrastructure/istio/virtual-service.yaml
+
+  Что деплоится:
+  - ConfigMap smart-balance-config — URL-ы всех баз и сервисов через host.docker.internal
+  - 8 Deployment + Service пар:
+      auth-service          :8080  — JWT аутентификация
+      client-data-service   :8081  — CRUD клиентов, счетов, транзакций
+      scenario-engine       :8082  — расчёт сценариев (многопоточно)
+      ai-agent-service      :8083  — скоринг и генерация оферов
+      notification-svc      :8084  — уведомления (Kafka → RabbitMQ fan-out)
+      analytics-service     :8085  — тяжёлые SQL отчёты
+      api-gateway           :8080  — reverse proxy + BFF агрегация
+      analytics-ui          :80    — React дашборд (nginx)
+
+  - Istio Gateway — принимает HTTP на порту 80
+  - VirtualService — маршрутизация по URL-префиксам:
+      /api/auth/*           → auth-service
+      /api/clients/*        → client-data-service
+      /api/scenarios/*      → scenario-engine
+      /api/offers/*         → ai-agent-service
+      /api/notifications/*  → notification-svc
+      /api/reports/*        → analytics-service
+      fallback              → api-gateway
+
+Проверка:
+  kubectl get pods -n smart-balance    # все поды должны быть Running (2/2 — с Istio sidecar)
+  kubectl get svc -n smart-balance     # все сервисы видны
+
+================================================================================
+ШАГ 7. Проброс портов для доступа
+================================================================================
+
+  # Istio Ingress Gateway (основная точка входа)
+  kubectl port-forward -n istio-system svc/istio-ingressgateway 8080:80 &
+
+  # Либо напрямую к отдельным сервисам:
+  kubectl port-forward -n smart-balance svc/api-gateway 8080:8080 &
+  kubectl port-forward -n smart-balance svc/analytics-ui 3000:80 &
+
+  Порты на хосте после проброса:
+    http://localhost:8080    — API Gateway (все API через единую точку)
+    http://localhost:3000    — Analytics UI (React дашборд)
+    http://localhost:16686   — Jaeger UI (уже доступен через Docker Compose)
+    http://localhost:8180    — Keycloak (уже доступен через Docker Compose)
+    http://localhost:5601    — Kibana (уже доступен через Docker Compose)
+
+================================================================================
+ШАГ 8. Получение JWT токена
+================================================================================
+
+  # Получить токен для test-admin (роли: ADMIN)
+  TOKEN=$(curl -s -X POST \
+    "http://localhost:8180/realms/smart-balance/protocol/openid-connect/token" \
+    -H "Content-Type: application/x-www-form-urlencoded" \
+    -d "client_id=sb-gateway" \
+    -d "grant_type=password" \
+    -d "username=test-admin" \
+    -d "password=test" \
+    | python3 -c "import json,sys; print(json.load(sys.stdin)['access_token'])")
+
+  echo $TOKEN | head -c 50   # проверка — должна начинаться с "eyJ..."
+
+  Другие пользователи:
+    username=test-analyst  — роль ANALYST (чтение сценариев и шаблонов)
+    username=test-client   — роль CLIENT  (только свои данные)
+
+================================================================================
+ШАГ 9. Тестирование API через Gateway
+================================================================================
+
+  # --- Проверка здоровья ---
+  curl -s http://localhost:8080/health | python3 -m json.tool
+
+  # --- CRUD клиентов ---
+  curl -s -H "Authorization: Bearer $TOKEN" \
+    http://localhost:8080/api/clients \
+    | python3 -m json.tool
+
+  # --- Создание клиента (запускает асинхронный поток) ---
+  curl -s -X POST http://localhost:8080/api/clients \
+    -H "Authorization: Bearer $TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{"username":"test_user_1","email":"test1@sb.com","phone":"+79991234567","branchId":1}' \
+    | python3 -m json.tool
+
+  # --- Агрегированный дашборд (BFF — параллельные вызовы к 3 сервисам) ---
+  curl -s -H "Authorization: Bearer $TOKEN" \
+    http://localhost:8080/api/dashboard/1 \
+    | python3 -m json.tool
+
+  # --- Сценарии ---
+  curl -s -H "Authorization: Bearer $TOKEN" \
+    http://localhost:8080/api/scenarios/1 \
+    | python3 -m json.tool
+
+  # --- Оферы ---
+  curl -s -H "Authorization: Bearer $TOKEN" \
+    http://localhost:8080/api/offers/1 \
+    | python3 -m json.tool
+
+  # --- Аналитические отчёты ---
+  curl -s -H "Authorization: Bearer $TOKEN" \
+    "http://localhost:8080/api/reports/branch-summary" \
+    | python3 -m json.tool
+
+  curl -s -H "Authorization: Bearer $TOKEN" \
+    "http://localhost:8080/api/reports/transaction-trends?accountId=1&windowDays=7" \
+    | python3 -m json.tool
+
+  curl -s -H "Authorization: Bearer $TOKEN" \
+    "http://localhost:8080/api/reports/suspicious-transactions?stddevThreshold=2.0" \
+    | python3 -m json.tool
+
+================================================================================
+ШАГ 10. Проверка асинхронного потока данных
+================================================================================
+
+  Полный поток при создании/обновлении клиента:
+
+  1. POST /api/clients → client-data-service
+     Сохраняет клиента в PostgreSQL + кэширует в Redis
+     Публикует событие в Kafka топик "client.data.updated"
+
+  2. scenario-engine (Kafka consumer)
+     Получает событие → загружает данные клиента через REST API
+     Рассчитывает 4 типа сценариев параллельно (virtual threads)
+     Сохраняет результат в MongoDB
+     Публикует событие в Kafka топик "scenarios.calculated"
+
+  3. ai-agent-service (Kafka consumer)
+     Получает событие → загружает сценарии из MongoDB
+     Скорит каждый сценарий (0.0-1.0)
+     Выбирает лучший → создаёт Offer в MongoDB
+     Публикует событие в Kafka топик "offer.created"
+
+  4. notification-svc (Kafka consumer)
+     Получает событие → публикует в RabbitMQ exchange
+     3 воркера обрабатывают из разных очередей (email, push, sms)
+     Каждое уведомление сохраняется в MongoDB
+
+  Проверка потока:
+  # Создать клиента
+  curl -s -X POST http://localhost:8080/api/clients \
+    -H "Authorization: Bearer $TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{"username":"flow_test","email":"flow@sb.com","phone":"+79990000001","branchId":1}'
+
+  # Подождать 5-10 секунд для прохождения всей цепочки
+
+  # Проверить что сценарии были рассчитаны
+  curl -s -H "Authorization: Bearer $TOKEN" \
+    http://localhost:8080/api/scenarios/<clientId> | python3 -m json.tool
+
+  # Проверить что офер был создан
+  curl -s -H "Authorization: Bearer $TOKEN" \
+    http://localhost:8080/api/offers/<clientId> | python3 -m json.tool
+
+  # Проверить уведомления
+  curl -s -H "Authorization: Bearer $TOKEN" \
+    http://localhost:8080/api/notifications/<clientId> | python3 -m json.tool
+
+================================================================================
+ШАГ 11. Просмотр трейсов в Jaeger
+================================================================================
+
+  Открыть: http://localhost:16686
+
+  1. В выпадающем списке "Service" выбрать сервис:
+     - scenario-engine, ai-agent-service, notification-svc
+       (Go-сервисы имеют OpenTelemetry инструментацию)
+
+  2. Нажать "Find Traces"
+
+  3. Кликнуть на трейс чтобы увидеть:
+     - Span-дерево: какие сервисы вызывались и в каком порядке
+     - Время каждого span-а (latency)
+     - Kafka produce/consume spans — видно как сообщения проходят через брокер
+     - HTTP spans — вызовы между сервисами
+
+  Что искать:
+  - Распределённый трейс от создания клиента до уведомления (4 сервиса)
+  - Kafka producer/consumer spans показывают задержку доставки
+  - HTTP spans к client-data-service из scenario-engine
+  - Параллельные spans расчёта сценариев (virtual threads)
+
+  Фильтры в Jaeger:
+  - Tags: "messaging.system=kafka" — только Kafka-related spans
+  - Min Duration: "100ms" — только медленные операции
+  - Lookback: "Last Hour" — если недавно гоняли тесты
+
+================================================================================
+ШАГ 12. Просмотр логов в Kibana
+================================================================================
+
+  Открыть: http://localhost:5601
+
+  1. Management → Data Views → Create data view
+     Name: "smart-balance-*"
+     Index pattern: "smart-balance-*"
+     Timestamp field: @timestamp
+
+  2. Discover → выбрать "smart-balance-*"
+
+  3. Все сервисы пишут JSON-логи (logstash-logback-encoder / slog JSON):
+     - service: имя сервиса
+     - level: INFO, WARN, ERROR
+     - message: текст лога
+     - traceId: ID распределённого трейса (связь с Jaeger)
+
+  Полезные фильтры:
+  - level: ERROR — ошибки
+  - service: scenario-engine AND message: *calculated* — расчёты сценариев
+  - traceId: <id из Jaeger> — все логи одного запроса
+
+================================================================================
+ШАГ 13. Swagger UI (OpenAPI документация)
+================================================================================
+
+  API Gateway предоставляет Swagger UI со всеми спецификациями:
+    http://localhost:8080/swagger/
+
+  - Выпадающий список позволяет переключаться между 7 сервисами
+  - Можно выполнять запросы прямо из Swagger UI
+  - Каждый endpoint документирован: параметры, схемы ответов, коды ошибок
+
+  Отдельные Swagger UI сервисов (через port-forward):
+    client-data-service: http://localhost:8081/swagger-ui.html
+    scenario-engine:     http://localhost:8082/swagger-ui.html
+    auth-service:        http://localhost:8084/swagger-ui.html
+    analytics-service:   http://localhost:8085/swagger-ui.html
+
+================================================================================
+ШАГ 14. Analytics UI (React дашборд)
+================================================================================
+
+  http://localhost:3000  (через port-forward к analytics-ui)
+
+  - Боковая панель с 8 типами отчётов
+  - Фильтры: дата, ID ветки, ID аккаунта, пороговые значения
+  - Таблицы: сортировка, поиск, пагинация (TanStack Table)
+  - Графики: столбчатые (ветки), линейные (тренды),
+    тепловые карты (когорты), scatter (подозрительные),
+    area (баланс) — все на Recharts
+
+================================================================================
+ШАГ 15. Генерация тестовых данных
+================================================================================
+
+  Для полноценного тестирования нужны данные. data-generator создаёт:
+  - 100+ клиентов с 3 счетами каждый
+  - Транзакции за несколько месяцев (зарплаты, расходы, кредиты)
+  - ~5% premium клиентов (высокие суммы)
+  - ~10% inactive клиентов (нет транзакций за 3+ месяца)
+
+  # Запуск генератора (из корня проекта)
+  cd data-generator
+  gradle bootRun --args='--datagen.clients=100 --datagen.months=6'
+
+  После генерации весь асинхронный поток запустится автоматически:
+  → scenario-engine рассчитает сценарии для каждого клиента
+  → ai-agent-service создаст оферы
+  → notification-svc отправит уведомления
+
+  Это займёт несколько минут. Прогресс виден в логах генератора.
+
+================================================================================
+ШАГ 16. Остановка и очистка
+================================================================================
+
+  # Остановить port-forward процессы
+  kill %1 %2 %3  # или killall kubectl
+
+  # Удалить ресурсы Kubernetes
+  kubectl delete -k infrastructure/k8s/overlays/dev/
+  kubectl delete -f infrastructure/istio/virtual-service.yaml
+  kubectl delete -f infrastructure/istio/gateway.yaml
+
+  # Удалить kind-кластер
+  kind delete cluster --name smart-balance
+
+  # Остановить Docker Compose
+  docker compose down
+
+  # Остановить локальные БД
+  brew services stop postgresql@16 mysql mongodb-community redis rabbitmq
+
+  # Полная очистка (включая данные)
+  docker compose down -v              # удаляет volumes (Kafka, ES, Keycloak данные)
+  kind delete cluster --name smart-balance
+
+================================================================================
+Краткая карта портов
+================================================================================
+
+  Порт   Сервис                    Источник
+  -----  ------------------------  ----------------------
+  80     Istio Ingress Gateway     kind (extraPortMappings)
+  2181   Zookeeper                 Docker Compose
+  4317   Jaeger OTLP gRPC          Docker Compose
+  4318   Jaeger OTLP HTTP          Docker Compose
+  5432   PostgreSQL                Homebrew
+  5601   Kibana                    Docker Compose
+  6379   Redis                     Homebrew
+  8080   API Gateway / Keycloak    k8s port-forward
+  8085   Analytics Service         k8s port-forward
+  8180   Keycloak Admin            Docker Compose
+  9092   Kafka                     Docker Compose
+  9200   Elasticsearch             Docker Compose
+  15672  RabbitMQ Management       Homebrew
+  16686  Jaeger UI                 Docker Compose
+  27017  MongoDB                   Homebrew
+
+================================================================================

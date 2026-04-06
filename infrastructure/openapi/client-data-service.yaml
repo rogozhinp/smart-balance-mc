@@ -1,0 +1,456 @@
+openapi: 3.0.3
+info:
+  title: Client Data Service API
+  version: 1.0.0
+  description: Client data service built with Kotlin, Spring JDBC, PostgreSQL + Redis, Kafka producer.
+
+servers:
+  - url: http://localhost:8081
+
+security:
+  - bearerAuth: []
+
+paths:
+  /clients:
+    post:
+      summary: Create a client
+      operationId: createClient
+      tags:
+        - clients
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientRequest"
+      responses:
+        "201":
+          description: Client created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    get:
+      summary: List clients
+      operationId: listClients
+      tags:
+        - clients
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/SizeParam"
+        - name: branchId
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Paginated list of clients
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageResponse"
+                  - type: object
+                    properties:
+                      content:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Client"
+
+  /clients/{clientId}:
+    get:
+      summary: Get client by ID
+      operationId: getClient
+      tags:
+        - clients
+      parameters:
+        - $ref: "#/components/parameters/ClientIdParam"
+      responses:
+        "200":
+          description: Client found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "404":
+          description: Client not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      summary: Update client
+      operationId: updateClient
+      tags:
+        - clients
+      parameters:
+        - $ref: "#/components/parameters/ClientIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientRequest"
+      responses:
+        "200":
+          description: Client updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "404":
+          description: Client not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /clients/{clientId}/accounts:
+    post:
+      summary: Create an account for a client
+      operationId: createAccount
+      tags:
+        - accounts
+      parameters:
+        - $ref: "#/components/parameters/ClientIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountRequest"
+      responses:
+        "201":
+          description: Account created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    get:
+      summary: List client accounts
+      operationId: listClientAccounts
+      tags:
+        - accounts
+      parameters:
+        - $ref: "#/components/parameters/ClientIdParam"
+      responses:
+        "200":
+          description: List of client accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Account"
+
+  /accounts/{accountId}:
+    get:
+      summary: Get account with balance
+      operationId: getAccount
+      tags:
+        - accounts
+      parameters:
+        - $ref: "#/components/parameters/AccountIdParam"
+      responses:
+        "200":
+          description: Account found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+        "404":
+          description: Account not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /accounts/{accountId}/transactions:
+    post:
+      summary: Record a transaction
+      description: Records a transaction and triggers a Kafka event.
+      operationId: createTransaction
+      tags:
+        - transactions
+      parameters:
+        - $ref: "#/components/parameters/AccountIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TransactionRequest"
+      responses:
+        "201":
+          description: Transaction recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transaction"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    get:
+      summary: List account transactions
+      operationId: listAccountTransactions
+      tags:
+        - transactions
+      parameters:
+        - $ref: "#/components/parameters/AccountIdParam"
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/SizeParam"
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Paginated list of transactions
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageResponse"
+                  - type: object
+                    properties:
+                      content:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Transaction"
+
+  /clients/{clientId}/transactions:
+    get:
+      summary: List all transactions for a client
+      operationId: listClientTransactions
+      tags:
+        - transactions
+      parameters:
+        - $ref: "#/components/parameters/ClientIdParam"
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/SizeParam"
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Paginated list of client transactions
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PageResponse"
+                  - type: object
+                    properties:
+                      content:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Transaction"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        default: 0
+    SizeParam:
+      name: size
+      in: query
+      required: false
+      schema:
+        type: integer
+        default: 20
+    ClientIdParam:
+      name: clientId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    AccountIdParam:
+      name: accountId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+
+  schemas:
+    Error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+
+    PageResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items: {}
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+
+    ClientRequest:
+      type: object
+      required:
+        - username
+        - email
+      properties:
+        username:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        branchId:
+          type: integer
+
+    Client:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        branchId:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    AccountRequest:
+      type: object
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          enum:
+            - CHECKING
+            - SAVINGS
+            - CREDIT
+            - DEPOSIT
+        currency:
+          type: string
+          default: RUB
+
+    Account:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        clientId:
+          type: integer
+          format: int64
+        type:
+          type: string
+        balance:
+          type: number
+        currency:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    TransactionRequest:
+      type: object
+      required:
+        - amount
+        - type
+      properties:
+        amount:
+          type: number
+        type:
+          type: string
+          enum:
+            - INCOME
+            - EXPENSE
+            - TRANSFER
+        category:
+          type: string
+        description:
+          type: string
+
+    Transaction:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        clientId:
+          type: integer
+          format: int64
+        accountId:
+          type: integer
+          format: int64
+        amount:
+          type: number
+        type:
+          type: string
+        category:
+          type: string
+        description:
+          type: string
+        timestamp:
+          type: string
+          format: date-time

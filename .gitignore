@@ -1,0 +1,25 @@
+# Build & Compilation
+build/
+bin/
+dist/
+target/
+.gradle/
+
+# IDE
+.idea/
+.vscode/
+.kotlin/
+
+# Node
+node_modules/
+
+# OS
+.DS_Store
+
+# Logs & Temp
+*.log
+*.env
+*.env.local
+
+# TypeScript
+*.tsbuildinfo

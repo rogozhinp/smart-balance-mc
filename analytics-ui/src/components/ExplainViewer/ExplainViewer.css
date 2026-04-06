@@ -1,0 +1,60 @@
+.explain-viewer {
+  margin: 1rem 0;
+}
+
+.explain-tree {
+  font-family: monospace;
+  font-size: 0.85rem;
+}
+
+.explain-node {
+  padding: 0.4rem 0.6rem;
+  margin: 0.25rem 0;
+  border-left: 3px solid #ccc;
+  border-radius: 4px;
+  background: #f8f9fa;
+}
+
+.explain-node.seq-scan {
+  border-color: #dc3545;
+  background: #fff5f5;
+}
+
+.explain-node.index-scan {
+  border-color: #28a745;
+  background: #f0fff4;
+}
+
+.explain-node.hash-join {
+  border-color: #ffc107;
+  background: #fffbea;
+}
+
+.explain-node.nested-loop {
+  border-color: #fd7e14;
+  background: #fff8f0;
+}
+
+.explain-node.sort {
+  border-color: #6f42c1;
+  background: #f8f0ff;
+}
+
+.explain-node.aggregate {
+  border-color: #17a2b8;
+  background: #f0faff;
+}
+
+.node-header {
+  font-weight: 600;
+}
+
+.node-details {
+  color: #666;
+  font-size: 0.8rem;
+  margin-top: 0.15rem;
+}
+
+.node-children {
+  margin-left: 1.5rem;
+}

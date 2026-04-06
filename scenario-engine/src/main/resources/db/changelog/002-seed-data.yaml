@@ -1,0 +1,118 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-seed-templates
+      author: smart-balance
+      changes:
+        - insert:
+            tableName: scenario_templates
+            columns:
+              - column: { name: id, value: 1 }
+              - column: { name: type, value: DEPOSIT_OPT }
+              - column: { name: name, value: Deposit Optimization }
+              - column: { name: description, value: Transfer idle funds to high-yield deposit }
+              - column: { name: min_balance, value: 10000.00 }
+              - column: { name: risk_level, value: LOW }
+        - insert:
+            tableName: scenario_templates
+            columns:
+              - column: { name: id, value: 2 }
+              - column: { name: type, value: CREDIT_REPAY }
+              - column: { name: name, value: Credit Early Repayment }
+              - column: { name: description, value: Pay off credit early to save on interest }
+              - column: { name: min_balance, value: 5000.00 }
+              - column: { name: risk_level, value: LOW }
+        - insert:
+            tableName: scenario_templates
+            columns:
+              - column: { name: id, value: 3 }
+              - column: { name: type, value: CASHBACK }
+              - column: { name: name, value: Cashback Strategy }
+              - column: { name: description, value: Optimize spending for maximum cashback }
+              - column: { name: min_balance, value: 1000.00 }
+              - column: { name: risk_level, value: MEDIUM }
+        - insert:
+            tableName: scenario_templates
+            columns:
+              - column: { name: id, value: 4 }
+              - column: { name: type, value: INVESTMENT }
+              - column: { name: name, value: Investment Opportunity }
+              - column: { name: description, value: Invest surplus into diversified portfolio }
+              - column: { name: min_balance, value: 50000.00 }
+              - column: { name: risk_level, value: HIGH }
+
+  - changeSet:
+      id: 002-seed-weights
+      author: smart-balance
+      changes:
+        - insert:
+            tableName: scoring_weights
+            columns:
+              - column: { name: template_id, value: 1 }
+              - column: { name: factor, value: PROJECTED_GAIN }
+              - column: { name: weight, value: 0.500 }
+        - insert:
+            tableName: scoring_weights
+            columns:
+              - column: { name: template_id, value: 1 }
+              - column: { name: factor, value: RISK_LEVEL }
+              - column: { name: weight, value: 0.300 }
+        - insert:
+            tableName: scoring_weights
+            columns:
+              - column: { name: template_id, value: 1 }
+              - column: { name: factor, value: TIMEFRAME }
+              - column: { name: weight, value: 0.200 }
+        - insert:
+            tableName: scoring_weights
+            columns:
+              - column: { name: template_id, value: 2 }
+              - column: { name: factor, value: PROJECTED_GAIN }
+              - column: { name: weight, value: 0.600 }
+        - insert:
+            tableName: scoring_weights
+            columns:
+              - column: { name: template_id, value: 2 }
+              - column: { name: factor, value: RISK_LEVEL }
+              - column: { name: weight, value: 0.250 }
+        - insert:
+            tableName: scoring_weights
+            columns:
+              - column: { name: template_id, value: 2 }
+              - column: { name: factor, value: TIMEFRAME }
+              - column: { name: weight, value: 0.150 }
+        - insert:
+            tableName: scoring_weights
+            columns:
+              - column: { name: template_id, value: 3 }
+              - column: { name: factor, value: PROJECTED_GAIN }
+              - column: { name: weight, value: 0.400 }
+        - insert:
+            tableName: scoring_weights
+            columns:
+              - column: { name: template_id, value: 3 }
+              - column: { name: factor, value: RISK_LEVEL }
+              - column: { name: weight, value: 0.350 }
+        - insert:
+            tableName: scoring_weights
+            columns:
+              - column: { name: template_id, value: 3 }
+              - column: { name: factor, value: TIMEFRAME }
+              - column: { name: weight, value: 0.250 }
+        - insert:
+            tableName: scoring_weights
+            columns:
+              - column: { name: template_id, value: 4 }
+              - column: { name: factor, value: PROJECTED_GAIN }
+              - column: { name: weight, value: 0.450 }
+        - insert:
+            tableName: scoring_weights
+            columns:
+              - column: { name: template_id, value: 4 }
+              - column: { name: factor, value: RISK_LEVEL }
+              - column: { name: weight, value: 0.400 }
+        - insert:
+            tableName: scoring_weights
+            columns:
+              - column: { name: template_id, value: 4 }
+              - column: { name: factor, value: TIMEFRAME }
+              - column: { name: weight, value: 0.150 }

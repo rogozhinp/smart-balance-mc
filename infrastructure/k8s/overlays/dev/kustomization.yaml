@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+images:
+  - name: smart-balance/auth-service
+    newTag: latest
+  - name: smart-balance/client-data-service
+    newTag: latest
+  - name: smart-balance/scenario-engine
+    newTag: latest
+  - name: smart-balance/analytics-service
+    newTag: latest
+  - name: smart-balance/ai-agent-service
+    newTag: latest
+  - name: smart-balance/notification-svc
+    newTag: latest
+  - name: smart-balance/api-gateway
+    newTag: latest
+  - name: smart-balance/analytics-ui
+    newTag: latest
